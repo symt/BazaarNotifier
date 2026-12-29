@@ -17,12 +17,16 @@ import net.minecraftforge.client.event.GuiOpenEvent;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
 import net.minecraftforge.fml.common.network.FMLNetworkEvent.ClientDisconnectionFromServerEvent;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 @SuppressWarnings("unused")
 public class EventHandler {
 
   static Order verify = null;
   static String[] productVerify = new String[2];
+  private static final Pattern ORDER_SETUP = Pattern.compile(
+      "^(?:\\[Bazaar\\] )?(?:Buy Order Setup|Sell Offer Setup)! ([\\d,]+x .+) for [\\d,.]+ coins each!?$");
 
   @SubscribeEvent
   public void bazaarChatHandler(ClientChatReceivedEvent e) {
@@ -40,13 +44,17 @@ public class EventHandler {
     if (message.startsWith("Buy Order Setup!") || message.startsWith("Sell Offer Setup!")
         || message.startsWith("[Bazaar] Buy Order Setup!") || message.startsWith(
         "[Bazaar] Sell Offer Setup!")) {
-      if (productVerify[0] != null && productVerify[1] != null && productVerify[0].equals(
-          BazaarNotifier.bazaarConv.inverse().get(message.split("x ", 2)[1].split(" for ")[0]))
-          && productVerify[1].equals(message.split("! ")[1].split(" for ")[0])) {
-        BazaarNotifier.orders.add(verify);
-        BankCalculator.evaluateCapHit(verify);
-        verify = null;
-        productVerify = new String[2];
+      Matcher setup = ORDER_SETUP.matcher(message);
+      if (productVerify[0] != null && productVerify[1] != null && setup.matches()) {
+        String productWithAmount = setup.group(1);
+        String product = productWithAmount.substring(productWithAmount.indexOf("x ") + 2);
+        if (productVerify[0].equals(BazaarNotifier.bazaarConv.inverse().get(product))
+            && productVerify[1].equals(productWithAmount)) {
+          BazaarNotifier.orders.add(verify);
+          BankCalculator.evaluateCapHit(verify);
+          verify = null;
+          productVerify = new String[2];
+        }
       }
     } else if (message.startsWith("[Bazaar] Your ") && message.endsWith(" was filled!")) {
       String item = message.split("x ", 2)[1].split(" was ")[0];
